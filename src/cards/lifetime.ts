@@ -9,6 +9,7 @@
  * animation per week column, which reads as time advancing through each year.
  */
 
+import { History } from 'lucide';
 import { computeLifetime } from '../compute/lifetime.js';
 import { range } from '../iter.js';
 import type { LegendStyle } from '../cards.js';
@@ -17,7 +18,7 @@ import type { ProfileData } from '../model.js';
 import { el, textNode } from '../svg/dsl.js';
 import { formatInt } from '../svg/text.js';
 import type { Theme } from '../theme.js';
-import { cardFrame } from './frame.js';
+import { type Card, cardFrame } from './frame.js';
 import { privacyNote, rampLegend, RAMP_SCALE_ROW } from './legend.js';
 
 /** Top-axis month labels, placed by week ≈ month * COLS / 12. */
@@ -44,12 +45,7 @@ const LEGEND_ROW = 26; // "Less" … swatches … "More"
 const COL_STEP_MS = 16;
 const SWEEP_MS = 900;
 
-export function renderLifetime(
-  data: ProfileData,
-  theme: Theme,
-  fontFaceCss: string,
-  legendStyle: LegendStyle = DEFAULT_LEGEND
-): string {
+export function renderLifetime(data: ProfileData, theme: Theme, legendStyle: LegendStyle = DEFAULT_LEGEND): Card {
   const life = computeLifetime(data.lifetimeDays);
   // The heatmap levels weekly sums, so its scale counts contributions per week.
   const scale = legendStyle === 'scale' ? { thresholds: life.thresholds, unit: 'per week' } : undefined;
@@ -82,7 +78,7 @@ export function renderLifetime(
   const columns = range(maxCols).map((c) => {
     const cells = life.years.flatMap((year, r) => {
       const level = year.weeks[c];
-      return level === undefined
+      return level === undefined || c < year.firstWeek
         ? []
         : [
             el('rect', {
@@ -133,7 +129,7 @@ export function renderLifetime(
       {
         x: CARD_PADDING + inner,
         y: gridTop + r * ROW_PITCH + CELL_H / 2 + 3.3,
-        class: 't-tick',
+        class: 't-num',
         'text-anchor': 'end',
       },
       textNode(formatInt(year.total))
@@ -168,12 +164,12 @@ export function renderLifetime(
   return cardFrame(
     {
       theme,
+      icon: History,
       height,
       title: 'Contribution history',
       note,
       description,
       extraCss: `.wk{opacity:0;animation:fade .5s ease forwards}`,
-      fontFaceCss,
     },
     ...columns,
     el('g', { class: 'fade' }, ...monthTicks, ...yearLabels, ...yearTotals, legend)

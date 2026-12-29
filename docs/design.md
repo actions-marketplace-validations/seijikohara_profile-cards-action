@@ -473,3 +473,168 @@ card and _peak_ on three others, and nothing said so anywhere.
   chained into `pnpm run lint` but was not wired anywhere, and the local
   example gallery still rendered six of the eight cards. Both are fixed; the
   gallery list now mirrors `action.yml`'s `cards` default.
+
+## Addendum (2026-10-23): chrome pass and palettes
+
+A visual pass over the chrome every card shares. No data, card names, file
+names, or layout grids changed; the contract is the interface, so this ships
+as a minor release (v1.15.0).
+
+- **The title is a label; the numbers are the headline.** The 15px semibold
+  title is now an 11px tracked uppercase mono eyebrow in the palette ink,
+  led by a 15px icon. Tile values grew from 28px to 30px with slightly
+  negative tracking, so the eye lands on the figures first.
+- **Icons are Lucide, inlined as nested `<svg>` elements.** `src/svg/icons.ts`
+  maps Lucide's `IconNode` arrays through `el()`, so icon markup passes the
+  same escaping as everything else. A nested `<svg>` positions and scales the
+  24-unit grid instead of a `transform` attribute: the reduced-motion reset
+  sets the CSS `transform` property to `none` on every element, and the
+  property overrides the attribute. Stroke color is explicit because an image
+  has no `color` for `currentColor` to inherit. Lucide is ISC-licensed and
+  tree-shakes to the icons in use (about 11 KB of bundle); its notice ships in
+  `dist/licenses.txt`. Every card title and every stat-tile label carries one.
+- **Softer panels.** Card radius 6 → 12; tiles use radius 10 with a hairline
+  `borderMuted` stroke. The composition card's bar caps keep their 6px radius
+  through a constant of their own instead of borrowing the card's.
+- **A corner glow, painted with `stop-opacity`.** A radial gradient of the
+  palette ink — 7% (light) / 10% (dark) at the top-right corner, gone by
+  460px — gives the card depth without a shadow. `stop-opacity` rather than
+  `opacity`, for the same reset as above.
+- **One gradient headline per deck.** The momentum card's current value is
+  the only gradient text (ink → `inkAlt`, the ink rotated about 40° in OKLCH at
+  the same lightness). Painting every tile value that way was tried and
+  dropped: eight colored numbers flatten the tile hierarchy the eyebrow change
+  was meant to create. The momentum value gutter is now sized from the
+  measured number; the fixed 66px gutter let a five-digit total run past the
+  card padding.
+- **`palette` input: `green` (default), `blue`, `purple`, `orange`.** A theme
+  is now one mode in one palette (`themeFor(mode, palette)`); `LIGHT`/`DARK`
+  remain the green themes. Each non-green ramp keeps the OKLCH lightness and
+  chroma of the matching green level and swaps the hue, with chroma clamped
+  into sRGB. `tests/theme.test.ts` holds the consequences that the v1.1
+  contrast rules depend on: every step within 15% of green's contrast, ramps
+  monotonic away from the canvas, a shared empty level, and inks at 4.5:1 or
+  better. The palette changes the ramp and the ink only; the composition
+  card's series colors stay, because they encode type, not quantity.
+- **A contract test for the reset.** `tests/cards.test.ts` now fails any card
+  that emits an `opacity` or `transform` attribute, since the reduced-motion
+  rule silently overrides both.
+- **Palette previews.** The examples workflow renders the contributions card
+  once per non-default palette into `examples/palettes/`. Each preview is one
+  more profile fetch, so the previews stop at a single card.
+- **Charts, same data, lighter ink.** Area fills (momentum, overview
+  sparklines) fade toward their baseline through a frame-level `area`
+  gradient instead of a flat tint. Momentum gained dashed guides at round
+  values (`niceStep`: 1, 2, 2.5, or 5 × 10ⁿ) labelled in the tick face, so the
+  curve has a scale without an axis column. Portfolio gained a dashed guide per
+  year tick across all rows. Composition separates stacked segments with a
+  1.5px seam of card background. Treemap cells round to 6px, capped by the
+  cell so slivers stay rectangles. Rhythm's month columns narrowed 22 → 18px.
+  Bars keep their ramp-level fills: color still states quantity there.
+- **Language marks.** Repositories, portfolio, and the languages list draw a
+  language's logo (simple-icons, already bundled for badges) in place of its
+  dot, filled with the linguist color so it still keys the treemap. The
+  mapping is a curated table (`LANGUAGE_SLUGS`), never a name lookup:
+  simple-icons is a set of brands, so "Shell" resolves to an oil company and
+  "C++" normalizes to C. Unlisted languages keep the dot. The simple-icons
+  index moved to `src/svg/brands.ts`, shared with the badges, and a test fails
+  if an upstream release drops a curated slug.
+
+## Addendum (2026-10-23): depth effects and a design review pass (v1.16.0)
+
+The owner asked for gradients, translucency, glow, and shadow, with a warning
+that overuse looks cheap and costs legibility. A first prototype applied them
+broadly; a review by three designer lenses (hierarchy and type, data
+visualization, contemporary polish) then cut the set back to what earns its
+place. Every number the cards showed is still shown.
+
+- **The effect budget.** Each mark type gets at most one effect, and only
+  where it says something. Glow belongs to the dark theme, where light reads
+  as emphasis; on white the same blur reads as a smudge, so the light theme
+  gets shadow instead.
+  - Bars fade from their base toward the canvas along OKLCH lightness (+0.07
+    light, −0.08 dark), never closer to the track than 0.10, and only when
+    longer than 48px: the fade spans the bar's own box, so on a short bar it
+    compressed into a blotch.
+  - Light-theme stat tiles carry a two-layer shadow and no hairline; dark
+    tiles carry the hairline and no shadow. Fill, hairline, and shadow
+    together read as three borders.
+  - The momentum line glows in dark only, softly (stroke-opacity 0.28).
+  - The 3D calendar stands on an 8px slab with a contact shadow (light) or a
+    faint ink glow (dark).
+  - The card's corner glow is dark-only and halved; on white it tinted every
+    card away from the page color it is meant to match.
+  - Removed after review: gradient text on the momentum value (an
+    out-of-contract hue on a quantity; the `inkAlt` token went with it) and
+    the treemap foot shade (it muddied the linguist colors that key the list).
+- **Values look like values.** A `.t-num` class (Roboto Mono 10.5px, `fg`)
+  now sets every printed data value; `.t-tick` (muted) is left to axes and
+  categories. `formatCompact` always prints one decimal below 100 of a unit
+  ("2.0k", "11.6k"): mixing "2k" with "1.9k" read as two precisions, and
+  "12k" for 11,581 overstated by 4%. Footers and legends with room use exact
+  integers.
+- **One "empty" color.** A `track` token, a step further from the canvas than
+  `bgInset`, now draws bar tracks and zero-count cadence dots; `bgInset` was
+  close enough to the canvas to read as "nothing drawn".
+- **Bar ends.** `horizontalBar` / `verticalBar` cap the end radius at 6px, so
+  wide bars no longer turn into domes.
+- **Rhythm, rebuilt.** Bars sit in tracks with a square baseline and a rounded
+  data end, and the trailing year is a dot. Both series are now shares of
+  their own total on one shared axis; before, each was normalised to its own
+  maximum yet drawn on the same track, which made a dot left of its bar read
+  as a decline it was not.
+- **3D calendar.** Day columns are inset into separate blocks, faces shade
+  along OKLCH lightness (gentler in dark so level-1 edges stay above the
+  slab), the busiest day carries a "PEAK n · date" callout whose headroom is
+  added only when the peak sits near the back, and Mon / Wed / Fri label the
+  right edge.
+- **Names and keys.** The profile's own login is dropped from repository
+  names (foreign owners stay), so names no longer truncate. Issues opened per
+  repository became a glyph and a count. Portfolio's note says commits and
+  pushes count every author, and its key names the recency thresholds. The
+  overview note keeps `@login` in its own case.
+- **Overview.** Tiles with a yearly series share the first row, which removes
+  an empty sparkline band from the second. The year-to-date change is signed
+  ("+804% YTD") and sits on the value line when it fits. A sparkline's last
+  point, a period still in progress, is dashed with a hollow dot.
+- **Start-date bugs.** The calendar series starts on January 1 of the first
+  year, so "quietest year" picked a two-month 2014, the history wall drew
+  January–October 2014 as idle, and the active-day rate counted those days.
+  All three now start at the first contribution.
+- **Deferred:** deck-wide spacing normalisation, a summary line for the
+  history card, a "repositories created" segment for composition (needs API
+  verification), an earlier-high annotation on momentum, and a lighter
+  Private grey (a contrast trade-off for the owner to decide).
+
+## Addendum (2026-10-23): combined layout (v1.17.0)
+
+A new `layout` input chooses between one SVG per card (`split`, the default
+and the only behaviour before this input) and one SVG per theme holding every
+card (`combined`, written as `cards.<theme>.svg`).
+
+- **Cards are content; documents own the chrome.** Card renderers now return
+  a `Card` (height, title, description, card-specific CSS, and the body in
+  card-local coordinates) instead of a finished SVG string. `cardSvg` wraps
+  one card in the document chrome (fonts, type classes, definitions, canvas)
+  and produces byte-identical output to v1.16.0; `combinedSvg` wraps many.
+  Fonts are resolved once per run and never reach the renderers.
+- **One frame, hairline sections.** The combined sheet is one card-shaped
+  canvas: one border, one dark-theme corner glow, and a 1px `borderMuted`
+  rule inset to the content edges between neighbours. Separate frames with
+  gaps were the alternative; inside a single image they read as a pasted
+  stack rather than one profile.
+- **Nested viewports, not transforms.** Each card sits in a nested
+  `<svg y=… width=846 height=…>`. The reduced-motion reset forces
+  `transform:none`, so a translated group would collapse to the top; the
+  nested viewport also keeps each card's user-space filter regions and pixel
+  `transform-origin` values measured from its own top edge.
+- **Everything shared is emitted once.** One `<style>` (card rules
+  deduplicated by text) and one `<defs>`: a repeated `id` resolves to its
+  first copy, so the contract tests require every id to be unique rather than
+  merely identical. All ten cards come to about 300 KB per theme, against
+  about 750 KB split — the embedded fonts were most of every file.
+- **Order is the `cards` order.** `parseCards` already kept request order, so
+  the stacking order needs no second input that could drift from the first.
+- **No cleanup.** The action still writes only what it renders; switching an
+  existing consumer to `combined` leaves its per-card files for the owner to
+  delete.

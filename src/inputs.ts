@@ -1,8 +1,15 @@
 /** Read and validate the action's inputs into a typed configuration object. */
 
 import * as core from '@actions/core';
-import type { LegendStyle } from './cards.js';
-import { DEFAULT_COMMIT_SWEEP_LIMIT, DEFAULT_LANGUAGE_LIMIT, DEFAULT_LEGEND } from './config.js';
+import type { CardLayout, LegendStyle } from './cards.js';
+import {
+  DEFAULT_COMMIT_SWEEP_LIMIT,
+  DEFAULT_LANGUAGE_LIMIT,
+  DEFAULT_LAYOUT,
+  DEFAULT_LEGEND,
+  DEFAULT_PALETTE,
+} from './config.js';
+import { PALETTE_IDS, type PaletteId } from './theme.js';
 
 /** Theme identifier accepted by the `themes` input. */
 type ThemeId = 'light' | 'dark';
@@ -14,9 +21,13 @@ export interface ActionInputs {
   readonly username: string;
   /** Cards to render, in request order, deduped and validated. */
   readonly cards: readonly string[];
+  /** One SVG per card, or every card stacked into one SVG per theme in `cards` order. */
+  readonly layout: CardLayout;
   readonly outputDir: string;
   /** Themes to render, deduped and validated. */
   readonly themeIds: readonly ('light' | 'dark')[];
+  /** Hue family applied to every theme. */
+  readonly palette: PaletteId;
   readonly font: string;
   readonly monoFont: string;
   /** Languages the languages card lists before the rest fold into "Other" (>= 1). */
@@ -106,6 +117,17 @@ function parseThemes(raw: string): ThemeId[] {
   return themes;
 }
 
+/** Parse `palette`: one of the known palettes, or the default when empty. */
+function parsePalette(raw: string): PaletteId {
+  const value = raw.trim().toLowerCase();
+  if (value === '') return DEFAULT_PALETTE;
+  const palette = PALETTE_IDS.find((id) => id === value);
+  if (palette === undefined) {
+    throw new Error(`Unknown palette "${value}". Valid: ${PALETTE_IDS.join(', ')}.`);
+  }
+  return palette;
+}
+
 /** Parse `language-limit`: a positive integer, or the default when empty. */
 function parseLanguageLimit(raw: string): number {
   const trimmed = raw.trim();
@@ -126,6 +148,19 @@ function parseCommitSweepLimit(raw: string): number {
     throw new Error(`Invalid commit-sweep-limit "${trimmed}". Expected a non-negative integer.`);
   }
   return value;
+}
+
+const LAYOUTS: readonly CardLayout[] = ['split', 'combined'];
+
+/** Parse `layout`: one of the known layouts, or the default when empty. */
+function parseLayout(raw: string): CardLayout {
+  const value = raw.trim().toLowerCase();
+  if (value === '') return DEFAULT_LAYOUT;
+  const layout = LAYOUTS.find((id) => id === value);
+  if (layout === undefined) {
+    throw new Error(`Unknown layout "${value}". Valid: ${LAYOUTS.join(', ')}.`);
+  }
+  return layout;
 }
 
 const LEGEND_STYLES: readonly LegendStyle[] = ['ramp', 'scale'];
@@ -163,8 +198,10 @@ export function readInputs(): ActionInputs {
   const token = core.getInput('github-token', { required: true });
   const username = resolveUsername(core.getInput('username'));
   const cards = parseCards(core.getInput('cards'));
+  const layout = parseLayout(core.getInput('layout'));
   const outputDir = core.getInput('output-dir').trim() || DEFAULT_OUTPUT_DIR;
   const themeIds = parseThemes(core.getInput('themes'));
+  const palette = parsePalette(core.getInput('palette'));
   const font = core.getInput('font').trim() || DEFAULT_FONT;
   const monoFont = core.getInput('mono-font').trim() || DEFAULT_MONO_FONT;
   const languageLimit = parseLanguageLimit(core.getInput('language-limit'));
@@ -181,8 +218,10 @@ export function readInputs(): ActionInputs {
     token,
     username,
     cards,
+    layout,
     outputDir,
     themeIds,
+    palette,
     font,
     monoFont,
     languageLimit,

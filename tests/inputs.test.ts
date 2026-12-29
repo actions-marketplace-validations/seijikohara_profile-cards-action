@@ -1,6 +1,7 @@
 import * as core from '@actions/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readInputs } from '../src/inputs.js';
+import { COMBINED_FILE_STEM } from '../src/config.js';
+import { KNOWN_CARDS, readInputs } from '../src/inputs.js';
 
 vi.mock('@actions/core');
 
@@ -22,8 +23,10 @@ const VALID_INPUTS: Record<string, string> = {
   'github-token': 'ghp_secret',
   username: 'octocat',
   cards: 'overview,lifetime,contributions,composition,rhythm,languages',
+  layout: 'split',
   'output-dir': 'assets',
   themes: 'light,dark',
+  palette: 'green',
   font: 'Roboto',
   'mono-font': 'Roboto Mono',
   'language-limit': '8',
@@ -55,8 +58,10 @@ describe('readInputs', () => {
       token: 'ghp_secret',
       username: 'octocat',
       cards: ['overview', 'lifetime', 'contributions', 'composition', 'rhythm', 'languages'],
+      layout: 'split',
       outputDir: 'assets',
       themeIds: ['light', 'dark'],
+      palette: 'green',
       font: 'Roboto',
       monoFont: 'Roboto Mono',
       languageLimit: 8,
@@ -83,7 +88,9 @@ describe('readInputs', () => {
       'portfolio',
       'languages',
     ]);
+    expect(inputs.layout).toBe('split');
     expect(inputs.themeIds).toEqual(['light', 'dark']);
+    expect(inputs.palette).toBe('green');
     expect(inputs.outputDir).toBe('assets');
     expect(inputs.font).toBe('Roboto');
     expect(inputs.monoFont).toBe('Roboto Mono');
@@ -155,6 +162,31 @@ describe('readInputs', () => {
   it('should read commit-sweep-limit 0 as uncapped', () => {
     setInputs({ ...VALID_INPUTS, 'commit-sweep-limit': '0' });
     expect(readInputs().commitSweepLimit).toBe(0);
+  });
+
+  it('should parse a palette, case-insensitively', () => {
+    setInputs({ ...VALID_INPUTS, palette: ' Purple ' });
+    expect(readInputs().palette).toBe('purple');
+  });
+
+  it('should reject an unknown palette', () => {
+    setInputs({ ...VALID_INPUTS, palette: 'teal' });
+    expect(() => readInputs()).toThrow(/palette/);
+  });
+
+  it('should parse the combined layout, case-insensitively', () => {
+    setInputs({ ...VALID_INPUTS, layout: ' Combined ' });
+    expect(readInputs().layout).toBe('combined');
+  });
+
+  it('should reject an unknown layout', () => {
+    setInputs({ ...VALID_INPUTS, layout: 'grid' });
+    expect(() => readInputs()).toThrow(/layout/);
+  });
+
+  it('should keep the combined file name clear of every card name', () => {
+    // A card named like the combined stem would overwrite one file with the other.
+    expect(KNOWN_CARDS).not.toContain(COMBINED_FILE_STEM);
   });
 
   it('should parse the scale legend style, case-insensitively', () => {

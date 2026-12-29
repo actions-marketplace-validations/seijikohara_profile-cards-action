@@ -1,13 +1,24 @@
 /** Overview card: eight stat tiles. */
 
+import {
+  CircleDot,
+  FolderGit2,
+  GitMerge,
+  GitPullRequestArrow,
+  LayoutDashboard,
+  CalendarCheck,
+  Sigma,
+  Star,
+  Users,
+} from 'lucide';
 import { CARD_PADDING } from '../config.js';
 import type { ProfileData } from '../model.js';
 import { el } from '../svg/dsl.js';
 import { formatInt } from '../svg/text.js';
 import type { Theme } from '../theme.js';
-import { cardFrame, tileRow, type TileSpec } from './frame.js';
+import { type Card, cardFrame, tileRow, type TileSpec } from './frame.js';
 
-export function renderOverview(data: ProfileData, theme: Theme, fontFaceCss: string): string {
+export function renderOverview(data: ProfileData, theme: Theme): Card {
   const lifetime = data.years.reduce((sum, year) => sum + year.total, 0);
   const latestYear = data.years.at(-1);
   const thisYearTotal = latestYear?.total ?? 0;
@@ -56,61 +67,80 @@ export function renderOverview(data: ProfileData, theme: Theme, fontFaceCss: str
       ? undefined
       : {
           rising: currentYtd >= priorYtd,
-          text: `${Math.abs(Math.round(((currentYtd - priorYtd) / priorYtd) * 100))}% YTD`,
+          // Signed: "804%" alone reads as either +804% or 804% of last year.
+          text: `${currentYtd >= priorYtd ? '+' : '-'}${Math.abs(Math.round(((currentYtd - priorYtd) / priorYtd) * 100))}% YTD`,
         };
 
   // Peak year of a per-year series; undefined when every year is zero.
-  const peakOf = (pick: (year: (typeof data.years)[number]) => number): string | undefined => {
+  const peakOf = (pick: (year: (typeof data.years)[number]) => number, what = 'Peak'): string | undefined => {
     const best = data.years.reduce(
       (winner, year) => (pick(year) > winner.count ? { year: year.year, count: pick(year) } : winner),
       { year: 0, count: 0 }
     );
-    return best.count === 0 ? undefined : `Peak ${best.year} · ${formatInt(best.count)}`;
+    return best.count === 0 ? undefined : `${what} ${best.year} · ${formatInt(best.count)}`;
   };
 
+  // Counters with a yearly series share the first row, so their sparkline band
+  // is never empty space under a tile that has no series.
   const rowA: TileSpec[] = [
     {
       label: 'Contributions (all time)',
+      icon: Sigma,
       value: formatInt(lifetime),
       sub: firstYear === undefined ? undefined : `Since ${firstYear}`,
       spark: seriesOf((year) => year.total),
+      sparkPartial: true,
     },
     {
       label: `Contributions (${latestYear?.year ?? 'this year'})`,
+      icon: CalendarCheck,
       value: formatInt(thisYearTotal),
       sub: dailyAverage,
       spark: monthsThisYear(),
+      sparkPartial: true,
       delta: ytdDelta,
     },
-    // Scope note, not a second statistic: the number counts every owned public
-    // repository including archived ones, which is the first thing a reader
-    // wonders about a star total.
-    { label: 'Stars earned', value: formatInt(data.starsEarned), sub: 'Forks excluded' },
-    { label: 'Followers', value: formatInt(data.followers) },
-  ];
-  const rowB: TileSpec[] = [
     // Yearly peaks pair with the opened/typed per-year series — the closest
-    // honest caption the API offers for these lifetime counters.
+    // honest caption the API offers for these lifetime counters. The headline
+    // counts merged pull requests, the series counts opened ones, and the
+    // caption says which.
     {
       label: 'Pull requests merged',
+      icon: GitMerge,
       value: formatInt(data.mergedPullRequests),
-      sub: peakOf((year) => year.pullRequests),
+      sub: peakOf((year) => year.pullRequests, 'Peak opened'),
       spark: seriesOf((year) => year.pullRequests),
+      sparkPartial: true,
     },
     {
       label: 'Issues opened',
+      icon: CircleDot,
       value: formatInt(data.issues),
       sub: peakOf((year) => year.issues),
       spark: seriesOf((year) => year.issues),
+      sparkPartial: true,
     },
+  ];
+  const rowB: TileSpec[] = [
+    // Scope note, not a second statistic: the number counts every owned public
+    // repository including archived ones, which is the first thing a reader
+    // wonders about a star total.
+    { label: 'Stars earned', icon: Star, value: formatInt(data.starsEarned), sub: 'Forks excluded' },
+    { label: 'Followers', icon: Users, value: formatInt(data.followers) },
     {
       label: 'Public repositories',
+      icon: FolderGit2,
       value: formatInt(data.publicSourceRepos),
       sub: `${formatInt(data.languages.length)} languages`,
     },
     // The API's repositoriesContributedTo is a rolling recent window, not a
     // career total — the label must say so, and the caption names the filter.
-    { label: 'Contributed to (recent)', value: formatInt(data.contributedTo), sub: 'Excludes own repositories' },
+    {
+      label: 'Contributed to (recent)',
+      icon: GitPullRequestArrow,
+      value: formatInt(data.contributedTo),
+      sub: 'Excludes own repositories',
+    },
   ];
 
   const top = 60;
@@ -122,11 +152,11 @@ export function renderOverview(data: ProfileData, theme: Theme, fontFaceCss: str
   return cardFrame(
     {
       theme,
+      icon: LayoutDashboard,
       height,
       title: 'Overview',
       note: `@${data.login} · public activity`,
       description: `GitHub overview for ${data.login}: ${formatInt(lifetime)} contributions all time, ${formatInt(data.starsEarned)} stars earned, ${formatInt(data.followers)} followers.`,
-      fontFaceCss,
     },
     el('g', { class: 'fade' }, tilesA.svg, tilesB.svg)
   );

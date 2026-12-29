@@ -11,13 +11,16 @@
  * pushes at all.
  */
 
+import { ChartGantt } from 'lucide';
 import { CARD_PADDING, CARD_WIDTH } from '../config.js';
 import { range } from '../iter.js';
 import type { ProfileData } from '../model.js';
 import { el, textNode } from '../svg/dsl.js';
 import { formatBytes, formatCompact, formatInt, measureMono } from '../svg/text.js';
 import type { Theme } from '../theme.js';
-import { cardFrame } from './frame.js';
+import { vGuide } from '../svg/guides.js';
+import { type Card, cardFrame } from './frame.js';
+import { languageMark } from './language-mark.js';
 import { repoLabelSpans } from './labels.js';
 
 /** Rows the card draws. Beyond this the lifelines stop resolving as separate. */
@@ -30,6 +33,7 @@ const ROW_H = 24;
 
 // Horizontal columns.
 const DOT_CX = CARD_PADDING + 5;
+const MARK_SIZE = 13;
 const NAME_X = CARD_PADDING + 18;
 const MAX_NAME = 34;
 const TRACK_X = CARD_PADDING + 244;
@@ -58,7 +62,7 @@ function recencyLevel(pushedAt: string | null, nowMs: number): 1 | 2 | 3 | 4 {
   return 1;
 }
 
-export function renderPortfolio(data: ProfileData, theme: Theme, fontFaceCss: string): string {
+export function renderPortfolio(data: ProfileData, theme: Theme): Card {
   const rows = data.repositories.slice(0, MAX_ROWS);
   const totals = data.repositories;
 
@@ -66,11 +70,11 @@ export function renderPortfolio(data: ProfileData, theme: Theme, fontFaceCss: st
     return cardFrame(
       {
         theme,
+        icon: ChartGantt,
         height: STUB_HEIGHT,
         title: 'Portfolio',
         note: 'public source repositories',
         description: `No public source repositories for ${data.login}.`,
-        fontFaceCss,
       },
       el('text', { x: CARD_PADDING, y: 72, class: 't-label' }, textNode('No public source repositories'))
     );
@@ -116,15 +120,15 @@ export function renderPortfolio(data: ProfileData, theme: Theme, fontFaceCss: st
   const labels = rows.flatMap((repo, index) => {
     const baseline = BAND_TOP + index * ROW_H + ROW_H / 2 + 4;
     return [
-      el('circle', { cx: DOT_CX, cy: baseline - 4, r: 4.5, fill: repo.language?.color ?? theme.border }),
+      languageMark(repo.language?.name, repo.language?.color ?? theme.border, DOT_CX, baseline - 4, MARK_SIZE),
       el(
         'text',
         { x: NAME_X, y: baseline, class: 't-label' },
-        ...repoLabelSpans(repo.nameWithOwner, theme.fg, MAX_NAME)
+        ...repoLabelSpans(repo.nameWithOwner, theme.fg, MAX_NAME, data.login)
       ),
       el(
         'text',
-        { x: COMMITS_RIGHT, y: baseline - 0.7, class: 't-tick', 'text-anchor': 'end' },
+        { x: COMMITS_RIGHT, y: baseline - 0.7, class: 't-num', 'text-anchor': 'end' },
         textNode(formatCompact(repo.commits))
       ),
       el(
@@ -144,6 +148,9 @@ export function renderPortfolio(data: ProfileData, theme: Theme, fontFaceCss: st
       textNode(String(tick.year))
     )
   );
+  // One guide per year tick, so a lifeline's ends can be read against the axis
+  // from any row, not only from the bottom one.
+  const guides = yearTicks(startMs, nowMs).map((tick) => vGuide(x(tick.ms), BAND_TOP, bandBottom, theme));
   const axisRule = el('line', {
     x1: TRACK_X,
     y1: bandBottom + 0.5,
@@ -185,41 +192,61 @@ export function renderPortfolio(data: ProfileData, theme: Theme, fontFaceCss: st
   return cardFrame(
     {
       theme,
+      icon: ChartGantt,
       height: footerBaseline + CARD_PADDING,
       title: 'Portfolio',
-      note: 'public source repositories · by commits',
+      // Both columns count everyone: commits by all authors on the default
+      // branch, and the last push by anyone. Top repositories counts only the
+      // user's own commits, so the same repository can show two numbers.
+      note: 'public source repositories · commits and pushes by all authors',
       description:
         `Repository portfolio for ${data.login}: ${formatInt(totals.length)} public source repositories, ` +
         `${formatInt(recent)} pushed in the last 90 days.`,
       extraCss: `.life{opacity:0;animation:fade .45s ease forwards}`,
-      fontFaceCss,
     },
-    el('g', { class: 'fade' }, columnHeads, axisRule, ...ticks, ...labels, footer, key),
+    el('g', { class: 'fade' }, columnHeads, ...guides, axisRule, ...ticks, ...labels, footer, key),
     ...lifelines
   );
 }
 
+// What each lifeline color means, oldest push first; the thresholds mirror
+// recencyLevel so the key states the rule rather than "recently".
+const RECENCY_STEPS = ['1y+', '<1y', '<90d', '<30d'] as const;
+
 /** Ramp key naming what the lifeline colors mean, right-aligned on `baseline`. */
 function recencyKey(theme: Theme, baseline: number): string {
-  const caption = 'pushed recently, any author';
+  const lead = 'last push';
   const swatch = 9;
-  const pitch = 12;
-  const captionWidth = measureMono(caption, 9.5);
+  const gap = 4;
+  const spacing = 12;
+  const steps = RECENCY_STEPS.map((caption, step) => ({
+    caption,
+    fill: theme.contribRamp[step + 1],
+    width: swatch + gap + measureMono(caption, 9.5),
+  }));
   const right = CARD_WIDTH - CARD_PADDING;
-  const firstX = right - captionWidth - 8 - pitch * 4;
+  const stepsWidth = steps.reduce((sum, step) => sum + step.width, 0) + spacing * (steps.length - 1);
+  const leadX = right - stepsWidth - spacing - measureMono(lead, 9.5);
+  // Each step starts where the ones before it, and their spacing, end.
+  const starts = steps.map(
+    (_, index) => right - stepsWidth + steps.slice(0, index).reduce((sum, before) => sum + before.width + spacing, 0)
+  );
   return (
-    range(4)
-      .map((step) =>
-        el('rect', {
-          x: firstX + step * pitch,
-          y: baseline - swatch + 1,
-          width: swatch,
-          height: swatch,
-          rx: 2,
-          fill: theme.contribRamp[step + 1],
-        })
+    el('text', { x: leadX, y: baseline, class: 't-tick' }, textNode(lead)) +
+    steps
+      .map(
+        (step, index) =>
+          el('rect', {
+            x: starts[index] ?? 0,
+            y: baseline - swatch + 1,
+            width: swatch,
+            height: swatch,
+            rx: 2,
+            fill: step.fill,
+          }) +
+          el('text', { x: (starts[index] ?? 0) + swatch + gap, y: baseline, class: 't-tick' }, textNode(step.caption))
       )
-      .join('') + el('text', { x: right, y: baseline, class: 't-tick', 'text-anchor': 'end' }, textNode(caption))
+      .join('')
   );
 }
 

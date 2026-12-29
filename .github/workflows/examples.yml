@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Generate GitHub App Token
         id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ vars.DEV_AUTOMATION_CLIENT_ID }}
           private-key: ${{ secrets.DEV_AUTOMATION_PRIVATE_KEY }}
@@ -78,6 +78,43 @@ jobs:
           # The action's own commit path would author the commit itself. Commit
           # in an explicit step instead, so this workflow controls the message —
           # specifically the mandatory [skip ci] marker below.
+          commit: false
+
+      # One card per non-default palette for the README's palette table. The
+      # contributions card carries everything a palette changes: the eyebrow,
+      # the tile icons, and the magnitude ramp. Each step is one more profile
+      # fetch, so the previews stop at a single card.
+      - name: Render the blue palette preview
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          username: seijikohara
+          output-dir: examples/palettes/blue
+          cards: contributions
+          themes: light,dark
+          palette: blue
+          commit: false
+
+      - name: Render the purple palette preview
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          username: seijikohara
+          output-dir: examples/palettes/purple
+          cards: contributions
+          themes: light,dark
+          palette: purple
+          commit: false
+
+      - name: Render the orange palette preview
+        uses: ./
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          username: seijikohara
+          output-dir: examples/palettes/orange
+          cards: contributions
+          themes: light,dark
+          palette: orange
           commit: false
 
       - name: Commit refreshed examples

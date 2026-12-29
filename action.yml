@@ -13,9 +13,18 @@ inputs:
     required: false
     default: ''
   cards:
-    description: 'Cards to render (comma/space/newline separated).'
+    description: >-
+      Cards to render (comma/space/newline separated). With `layout: combined`,
+      this order is the order the cards stack in.
     required: false
     default: 'overview,momentum,contributions,lifetime,composition,rhythm,cadence,repositories,portfolio,languages'
+  layout:
+    description: >-
+      "split" writes one SVG per card and theme (<card>.<theme>.svg).
+      "combined" stacks every card into one SVG per theme (cards.<theme>.svg),
+      separated by hairlines, with the fonts embedded once.
+    required: false
+    default: 'split'
   output-dir:
     description: 'Directory to write card SVGs into.'
     required: false
@@ -24,6 +33,13 @@ inputs:
     description: 'Themes to render (comma separated): light, dark.'
     required: false
     default: 'light,dark'
+  palette:
+    description: >-
+      Hue for every activity mark and the card accent: "green" (GitHub's own
+      contribution colors), "blue", "purple", or "orange". Each palette keeps
+      green's lightness steps, so contrast is the same in all four.
+    required: false
+    default: 'green'
   font:
     description: 'Google Fonts sans-serif family. Roboto and Roboto Mono are bundled; other families are fetched at runtime.'
     required: false
@@ -38,7 +54,7 @@ inputs:
     default: '8'
   legend:
     description: >-
-      How cards label the green magnitude ramp: "ramp" keeps the calendar's
+      How cards label the magnitude ramp: "ramp" keeps the calendar's
       Less…More key, "scale" prints the value band each step stands for
       (0, 1-7, 8-19, …). Affects contributions, lifetime, and cadence.
     required: false

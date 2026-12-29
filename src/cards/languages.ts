@@ -12,6 +12,7 @@
  * the rest fold into "Other".
  */
 
+import { CodeXml } from 'lucide';
 import { CARD_PADDING, CARD_WIDTH, DEFAULT_LANGUAGE_LIMIT } from '../config.js';
 import { languageShares, type LanguageShare } from '../compute/languages.js';
 import type { TreemapRect } from '../compute/treemap.js';
@@ -20,7 +21,8 @@ import type { ProfileData } from '../model.js';
 import { el, textNode } from '../svg/dsl.js';
 import { formatBytes, formatInt } from '../svg/text.js';
 import { contrast, type Theme } from '../theme.js';
-import { cardFrame } from './frame.js';
+import { type Card, cardFrame } from './frame.js';
+import { languageMark } from './language-mark.js';
 
 const CONTENT_TOP = 60;
 
@@ -81,22 +83,17 @@ function cellLabel(share: LanguageShare, rect: TreemapRect, fill: string): strin
   ].join('');
 }
 
-export function renderLanguages(
-  data: ProfileData,
-  theme: Theme,
-  fontFaceCss: string,
-  languageLimit: number = DEFAULT_LANGUAGE_LIMIT
-): string {
+export function renderLanguages(data: ProfileData, theme: Theme, languageLimit: number = DEFAULT_LANGUAGE_LIMIT): Card {
   const shares = languageShares(data.languages, languageLimit, data.languageTailBytes);
 
   if (shares.length === 0) {
     return cardFrame(
       {
         theme,
+        icon: CodeXml,
         height: 96,
         title: 'Languages',
         description: `No language data for ${data.login}.`,
-        fontFaceCss,
       },
       el('text', { x: CARD_PADDING, y: 72, class: 't-label' }, textNode('No language data'))
     );
@@ -118,14 +115,18 @@ export function renderLanguages(
     const share = shares[rect.index];
     if (share === undefined) return '';
     const fill = cellFill(share, theme);
-    const rectEl = el('rect', {
+    const geometry = {
       x: rect.x + 1,
       y: rect.y + 1,
       width: Math.max(0, rect.width - 2),
       height: Math.max(0, rect.height - 2),
-      rx: 2,
-      fill,
-    });
+      // Rounder than a hairline gap alone, but capped by the cell so a sliver
+      // stays a rectangle instead of collapsing into a pill.
+      rx: Math.max(0, Math.min(6, (rect.width - 2) / 4, (rect.height - 2) / 4)),
+    };
+    // Flat on purpose: the fill is the language's own color, and a shade would
+    // turn the gold, violet, and peach of the key into brown, grey, and tan.
+    const rectEl = el('rect', { ...geometry, fill });
 
     return el('g', { class: `fade c${rect.index}` }, rectEl, cellLabel(share, rect, fill));
   });
@@ -137,17 +138,17 @@ export function renderLanguages(
     return el(
       'g',
       {},
-      el('circle', { cx: LIST_X + 5, cy: y - 4, r: 5, fill: cellFill(share, theme) }),
+      languageMark(share.name, cellFill(share, theme), LIST_X + 5, y - 4, 14),
       el('text', { x: LIST_NAME_X, y, class: 'leg-name' }, textNode(share.name)),
       // Reach, not rank: how many repositories the language turns up in, which
       // is the cheapest corrective to bytes-on-disk as a measure of effort.
       el(
         'text',
-        { x: LIST_REPOS_RIGHT, y, class: 't-tick', 'text-anchor': 'end' },
+        { x: LIST_REPOS_RIGHT, y, class: 't-num', 'text-anchor': 'end' },
         textNode(share.repos === 0 ? '—' : String(share.repos))
       ),
-      el('text', { x: LIST_BYTES_RIGHT, y, class: 't-tick', 'text-anchor': 'end' }, textNode(formatBytes(share.bytes))),
-      el('text', { x: LIST_PCT_RIGHT, y, class: 't-tick', 'text-anchor': 'end' }, textNode(pctLabel(share)))
+      el('text', { x: LIST_BYTES_RIGHT, y, class: 't-num', 'text-anchor': 'end' }, textNode(formatBytes(share.bytes))),
+      el('text', { x: LIST_PCT_RIGHT, y, class: 't-num', 'text-anchor': 'end' }, textNode(pctLabel(share)))
     );
   });
 
@@ -205,12 +206,12 @@ export function renderLanguages(
   return cardFrame(
     {
       theme,
+      icon: CodeXml,
       height,
       title: 'Languages',
       note: 'public source repositories · by bytes',
       description: `Language breakdown for ${data.login} by bytes${lead}.`,
       extraCss,
-      fontFaceCss,
     },
     ...cells,
     el('g', { class: 'fade' }, listHead, ...list, footer)

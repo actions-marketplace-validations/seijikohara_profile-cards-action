@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cardSvg } from '../src/cards/frame.js';
 import { renderOverview } from '../src/cards/overview.js';
 import type { ProfileData } from '../src/model.js';
 import { deltaTriangle, sparkline } from '../src/svg/spark.js';
@@ -26,9 +27,9 @@ describe('sparkline', () => {
     expect(svg).toContain('<circle cx="100" cy="20"');
   });
 
-  it('uses fill-opacity, which the reduced-motion reset cannot override', () => {
+  it('fills from the frame gradient, whose stop-opacity the reduced-motion reset cannot override', () => {
     const svg = sparkline([1, 2, 3], 0, 40, 100, 20, LIGHT);
-    expect(svg).toContain('fill-opacity');
+    expect(svg).toContain('fill="url(#area)"');
     expect(svg).not.toContain(' opacity=');
   });
 });
@@ -46,23 +47,27 @@ describe('renderOverview trends', () => {
   const data: ProfileData = makeFixture();
 
   it('compares year to date against the same window a year back', () => {
-    const svg = renderOverview(data, LIGHT, '');
+    const svg = cardSvg(renderOverview(data, LIGHT), '');
     expect(svg).toMatch(/\d+% YTD/);
   });
 
   it('withholds the whole trend band when there are too few years', () => {
     const short: ProfileData = { ...data, years: data.years.slice(-3) };
-    const svg = renderOverview(short, LIGHT, '');
+    const svg = cardSvg(renderOverview(short, LIGHT), '');
     expect(svg).not.toContain('YTD');
   });
 
-  it('gives every tile the same height, sparkline or not', () => {
-    const svg = renderOverview(data, LIGHT, '');
+  it('keeps each row even and gives the sparkline band only to the row that uses it', () => {
+    const svg = cardSvg(renderOverview(data, LIGHT), '');
     // The tiles are the only rects painted on the inset background.
     const heights = [...svg.matchAll(new RegExp(`<rect [^>]*height="([\\d.]+)"[^>]*fill="${LIGHT.bgInset}"`, 'g'))].map(
-      (match) => match[1]
+      (match) => Number(match[1])
     );
     expect(heights).toHaveLength(8);
-    expect(new Set(heights).size).toBe(1);
+    const [first, second] = [heights.slice(0, 4), heights.slice(4)];
+    expect(new Set(first).size).toBe(1);
+    expect(new Set(second).size).toBe(1);
+    // Every counter with a yearly series sits in the first row.
+    expect(first[0]).toBeGreaterThan(second[0] ?? 0);
   });
 });
